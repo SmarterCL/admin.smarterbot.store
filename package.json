@@ -1,0 +1,30 @@
+{
+  "name": "smarteros-control-plane",
+  "version": "1.0.0",
+  "description": "SmarterOS AdminJS Control Plane — operational cockpit for CRM, Hermes, MCP, Billing, and Observability",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "seed:admin": "node src/scripts/seed-admin.js",
+    "prisma:pull": "prisma db pull",
+    "prisma:generate": "prisma generate"
+  },
+  "dependencies": {
+    "@adminjs/express": "^5.1.0",
+    "@adminjs/prisma": "^5.0.0",
+    "@prisma/client": "^5.22.0",
+    "@supabase/supabase-js": "^2.49.0",
+    "adminjs": "^7.1.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.0",
+    "express": "^4.21.0",
+    "prisma": "^5.22.0",
+    "ws": "^8.21.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

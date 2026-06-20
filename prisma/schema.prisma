@@ -1,0 +1,653 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model appointments {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lead_id      String?   @db.Uuid
+  person_id    String?   @db.Uuid
+  phone        String?
+  scheduled_at DateTime? @db.Timestamptz(6)
+  end_time     DateTime? @db.Timestamptz(6)
+  status       String    @default("requested")
+  source       String    @default("whatsapp")
+  notes        String?
+  metadata     Json      @default("{}")
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  crm_lead     crm_lead? @relation(fields: [lead_id], references: [id], onUpdate: NoAction)
+  person       person?   @relation(fields: [person_id], references: [id], onUpdate: NoAction)
+
+  @@index([lead_id], map: "idx_appointments_lead_id")
+  @@index([person_id], map: "idx_appointments_person_id")
+  @@index([phone], map: "idx_appointments_phone")
+  @@index([scheduled_at], map: "idx_appointments_scheduled_at")
+  @@index([status], map: "idx_appointments_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model channel_identity {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id      String         @db.Uuid
+  company_id     String?        @db.Uuid
+  channel        String
+  external_id    String
+  display_name   String?        @default("")
+  avatar_url     String?        @default("")
+  verified       Boolean?       @default(false)
+  is_primary     Boolean?       @default(false)
+  last_active_at DateTime?      @db.Timestamptz(6)
+  metadata       Json?          @default("{}")
+  created_at     DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime?      @default(now()) @db.Timestamptz(6)
+  company        company?       @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  person         person         @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  conversation   conversation[]
+  interaction    interaction[]
+  sync_log       sync_log[]
+
+  @@unique([channel, external_id])
+  @@index([channel], map: "idx_channel_identity_channel")
+  @@index([channel, external_id], map: "idx_channel_identity_lookup")
+  @@index([person_id], map: "idx_channel_identity_person")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model company {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String
+  domain           String?            @default("")
+  industry         String?            @default("")
+  size             String?            @default("")
+  country          String?            @default("")
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  channel_identity channel_identity[]
+  conversation     conversation[]
+  crm_lead         crm_lead[]
+  customer         customer[]
+  deal             deal[]
+  person           person[]
+
+  @@index([name], map: "idx_company_name")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model conversation {
+  id                       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id                String            @db.Uuid
+  company_id               String?           @db.Uuid
+  channel_identity_id      String?           @db.Uuid
+  channel                  String
+  topic                    String?           @default("")
+  summary                  String?           @default("")
+  status                   String?           @default("active")
+  chatwoot_conversation_id Int?
+  started_at               DateTime?         @default(now()) @db.Timestamptz(6)
+  last_message_at          DateTime?         @default(now()) @db.Timestamptz(6)
+  closed_at                DateTime?         @db.Timestamptz(6)
+  created_at               DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime?         @default(now()) @db.Timestamptz(6)
+  channel_identity         channel_identity? @relation(fields: [channel_identity_id], references: [id], onUpdate: NoAction)
+  company                  company?          @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  person                   person            @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  intent                   intent[]
+  interaction              interaction[]
+
+  @@index([channel], map: "idx_conversation_channel")
+  @@index([last_message_at(sort: Desc)], map: "idx_conversation_last_message")
+  @@index([person_id], map: "idx_conversation_person")
+  @@index([status], map: "idx_conversation_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coupon {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code           String    @unique
+  description    String?   @default("")
+  discount_type  String    @default("percent")
+  discount_value Int       @default(0)
+  max_uses       Int?
+  current_uses   Int?      @default(0)
+  valid_from     DateTime? @db.Date
+  valid_until    DateTime? @db.Date
+  plan_id        String?   @db.Uuid
+  is_active      Boolean?  @default(true)
+  created_at     DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime? @default(now()) @db.Timestamptz(6)
+  plan           plan?     @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model crm_event_log {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event_type  String
+  entity_type String
+  entity_id   String    @db.Uuid
+  data        Json?     @default("{}")
+  source      String?   @default("system")
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([created_at(sort: Desc)], map: "idx_crm_event_log_created")
+  @@index([entity_type, entity_id], map: "idx_crm_event_log_entity")
+  @@index([event_type], map: "idx_crm_event_log_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model crm_lead {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id    String         @db.Uuid
+  company_id   String?        @db.Uuid
+  title        String         @default("")
+  source       String?        @default("manual")
+  status       String?        @default("new")
+  score        Int?           @default(0)
+  value        Decimal?       @default(0) @db.Decimal(12, 2)
+  currency     String?        @default("CLP")
+  owner        String?        @default("unassigned")
+  notes        String?        @default("")
+  lost_reason  String?        @default("")
+  qualified_at DateTime?      @db.Timestamptz(6)
+  proposal_at  DateTime?      @db.Timestamptz(6)
+  closed_at    DateTime?      @db.Timestamptz(6)
+  created_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  appointments appointments[]
+  company      company?       @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  person       person         @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([company_id], map: "idx_crm_lead_company")
+  @@index([created_at(sort: Desc)], map: "idx_crm_lead_created")
+  @@index([person_id], map: "idx_crm_lead_person")
+  @@index([score(sort: Desc)], map: "idx_crm_lead_score")
+  @@index([source], map: "idx_crm_lead_source")
+  @@index([status], map: "idx_crm_lead_status")
+}
+
+model crm_pipeline_stage {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug        String    @unique
+  name        String
+  stage_order Int
+  probability Int?      @default(0)
+  is_active   Boolean?  @default(true)
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  deal        deal[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model customer {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id     String?        @db.Uuid
+  company_id    String?        @db.Uuid
+  plan_id       String?        @db.Uuid
+  status        String         @default("active")
+  started_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  trial_ends_at DateTime?      @db.Timestamptz(6)
+  churned_at    DateTime?      @db.Timestamptz(6)
+  mrr           Int?           @default(0)
+  currency      String?        @default("CLP")
+  promo_code    String?        @default("")
+  notes         String?        @default("")
+  created_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  company       company?       @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  person        person?        @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan          plan?          @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  deal          deal[]
+  payment       payment[]
+  subscription  subscription[]
+
+  @@index([person_id], map: "idx_customer_person")
+  @@index([plan_id], map: "idx_customer_plan")
+  @@index([status], map: "idx_customer_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model deal {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title               String              @default("")
+  person_id           String?             @db.Uuid
+  company_id          String?             @db.Uuid
+  customer_id         String?             @db.Uuid
+  pipeline_stage_id   String?             @db.Uuid
+  lead_source_id      String?             @db.Uuid
+  product_id          String?             @db.Uuid
+  value               Int?                @default(0)
+  currency            String?             @default("CLP")
+  probability         Int?                @default(0)
+  owner               String?             @default("unassigned")
+  expected_close_date DateTime?           @db.Date
+  actual_close_date   DateTime?           @db.Date
+  status              String              @default("open")
+  lost_reason         String?             @default("")
+  notes               String?             @default("")
+  created_at          DateTime?           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?           @default(now()) @db.Timestamptz(6)
+  company             company?            @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  customer            customer?           @relation(fields: [customer_id], references: [id], onUpdate: NoAction)
+  lead_source         lead_source?        @relation(fields: [lead_source_id], references: [id], onUpdate: NoAction)
+  person              person?             @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  crm_pipeline_stage  crm_pipeline_stage? @relation(fields: [pipeline_stage_id], references: [id], onUpdate: NoAction)
+  product             product?            @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+  payment             payment[]
+  proposal            proposal[]
+  subscription        subscription[]
+
+  @@index([expected_close_date], map: "idx_deal_expected_close")
+  @@index([owner], map: "idx_deal_owner")
+  @@index([person_id], map: "idx_deal_person")
+  @@index([pipeline_stage_id], map: "idx_deal_stage")
+  @@index([status], map: "idx_deal_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model intent {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id       String        @db.Uuid
+  interaction_id  String?       @db.Uuid
+  conversation_id String?       @db.Uuid
+  label           String
+  confidence      Float?        @default(0) @db.Real
+  vertical_id     String?       @db.Uuid
+  source_model    String?       @default("")
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  conversation    conversation? @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  interaction     interaction?  @relation(fields: [interaction_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  person          person        @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  vertical        vertical?     @relation(fields: [vertical_id], references: [id], onUpdate: NoAction)
+
+  @@index([conversation_id], map: "idx_intent_conversation")
+  @@index([interaction_id], map: "idx_intent_interaction")
+  @@index([label], map: "idx_intent_label")
+  @@index([person_id], map: "idx_intent_person")
+  @@index([vertical_id], map: "idx_intent_vertical")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model interaction {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id     String?           @db.Uuid
+  person_id           String            @db.Uuid
+  channel_identity_id String?           @db.Uuid
+  channel             String
+  direction           String
+  content             String?           @default("")
+  message_type        String?           @default("text")
+  intent_label        String?           @default("") @map("intent")
+  intent_confidence   Float?            @default(0) @db.Real
+  score_delta         Int?              @default(0)
+  metadata            Json?             @default("{}")
+  created_at          DateTime?         @default(now()) @db.Timestamptz(6)
+  intents             intent[]
+  channel_identity    channel_identity? @relation(fields: [channel_identity_id], references: [id], onUpdate: NoAction)
+  conversation        conversation?     @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  person              person            @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([channel], map: "idx_interaction_channel")
+  @@index([conversation_id], map: "idx_interaction_conversation")
+  @@index([created_at(sort: Desc)], map: "idx_interaction_created")
+  @@index([direction], map: "idx_interaction_direction")
+  @@index([person_id], map: "idx_interaction_person")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model lead_score {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id        String    @db.Uuid
+  score            Int?      @default(0)
+  segment          String?   @default("cold")
+  scoring_model    String?   @default("default")
+  engagement_score Int?      @default(0)
+  intent_score     Int?      @default(0)
+  vertical_score   Int?      @default(0)
+  recency_score    Int?      @default(0)
+  calculated_at    DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime? @default(now()) @db.Timestamptz(6)
+  person           person    @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([person_id, scoring_model])
+  @@index([calculated_at(sort: Desc)], map: "idx_lead_score_calculated")
+  @@index([person_id], map: "idx_lead_score_person")
+  @@index([score(sort: Desc)], map: "idx_lead_score_score")
+  @@index([segment], map: "idx_lead_score_segment")
+}
+
+model lead_source {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String    @unique
+  name          String
+  channel       String?   @default("unknown")
+  cost_per_lead Int?      @default(0)
+  is_active     Boolean?  @default(true)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  deal          deal[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model leads_trigger {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyword         String
+  name            String?
+  phone           String
+  channel         String
+  status          String    @default("new")
+  last_contact_at DateTime? @db.Timestamptz(6)
+  step            Int?      @default(1)
+  mcp_response    Json?
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([keyword], map: "idx_leads_trigger_keyword")
+  @@index([phone], map: "idx_leads_trigger_phone")
+  @@index([status], map: "idx_leads_trigger_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id     String?       @db.Uuid
+  subscription_id String?       @db.Uuid
+  deal_id         String?       @db.Uuid
+  proposal_id     String?       @db.Uuid
+  amount          Int
+  currency        String?       @default("CLP")
+  method          String?       @default("mercadopago")
+  status          String        @default("pending")
+  reference       String?       @default("")
+  paid_at         DateTime?     @db.Timestamptz(6)
+  invoice_url     String?       @default("")
+  notes           String?       @default("")
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  customer        customer?     @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  deal            deal?         @relation(fields: [deal_id], references: [id], onUpdate: NoAction)
+  proposal        proposal?     @relation(fields: [proposal_id], references: [id], onUpdate: NoAction)
+  subscription    subscription? @relation(fields: [subscription_id], references: [id], onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_payment_customer")
+  @@index([paid_at], map: "idx_payment_paid_at")
+  @@index([status], map: "idx_payment_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model person {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  full_name        String             @default("")
+  first_name       String?            @default("")
+  last_name        String?            @default("")
+  email            String?            @default("")
+  phone            String?            @default("")
+  company_id       String?            @db.Uuid
+  title            String?            @default("")
+  country          String?            @default("")
+  timezone         String?            @default("")
+  status           String?            @default("active")
+  source           String?            @default("unknown")
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  appointments     appointments[]
+  channel_identity channel_identity[]
+  conversation     conversation[]
+  crm_lead         crm_lead[]
+  customer         customer[]
+  deal             deal[]
+  intent           intent[]
+  interaction      interaction[]
+  lead_score       lead_score[]
+  company          company?           @relation(fields: [company_id], references: [id], onUpdate: NoAction)
+  person_tag       person_tag[]
+  proposal         proposal[]
+  sync_log         sync_log[]
+
+  @@index([company_id], map: "idx_person_company")
+  @@index([source], map: "idx_person_source")
+  @@index([status], map: "idx_person_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model person_tag {
+  person_id  String    @db.Uuid
+  tag_id     String    @db.Uuid
+  source     String?   @default("manual")
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  person     person    @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tag        tag       @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([person_id, tag_id])
+}
+
+model plan {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String         @unique
+  name          String
+  description   String?        @default("")
+  price_monthly Int            @default(0)
+  currency      String?        @default("CLP")
+  trial_days    Int?           @default(0)
+  features      Json?          @default("{}")
+  is_active     Boolean?       @default(true)
+  sort_order    Int?           @default(0)
+  created_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  coupon        coupon[]
+  customer      customer[]
+  product       product[]
+  proposal      proposal[]
+  subscription  subscription[]
+}
+
+model product {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug         String         @unique
+  name         String
+  description  String?        @default("")
+  category     String?        @default("saas")
+  plan_id      String?        @db.Uuid
+  is_active    Boolean?       @default(true)
+  created_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  deal         deal[]
+  plan         plan?          @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  proposal     proposal[]
+  subscription subscription[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model proposal {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deal_id          String?   @db.Uuid
+  person_id        String?   @db.Uuid
+  plan_id          String?   @db.Uuid
+  product_id       String?   @db.Uuid
+  status           String    @default("draft")
+  value            Int?      @default(0)
+  currency         String?   @default("CLP")
+  discount_percent Int?      @default(0)
+  promo_code       String?   @default("")
+  terms            String?   @default("")
+  valid_until      DateTime? @db.Date
+  sent_at          DateTime? @db.Timestamptz(6)
+  viewed_at        DateTime? @db.Timestamptz(6)
+  accepted_at      DateTime? @db.Timestamptz(6)
+  rejected_at      DateTime? @db.Timestamptz(6)
+  notes            String?   @default("")
+  created_at       DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime? @default(now()) @db.Timestamptz(6)
+  payment          payment[]
+  deal             deal?     @relation(fields: [deal_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  person           person?   @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  plan             plan?     @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  product          product?  @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+
+  @@index([deal_id], map: "idx_proposal_deal")
+  @@index([status], map: "idx_proposal_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model subscription {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id   String?   @db.Uuid
+  plan_id       String?   @db.Uuid
+  product_id    String?   @db.Uuid
+  deal_id       String?   @db.Uuid
+  status        String    @default("active")
+  start_date    DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  end_date      DateTime? @db.Date
+  billing_cycle String?   @default("monthly")
+  mrr           Int?      @default(0)
+  currency      String?   @default("CLP")
+  auto_renew    Boolean?  @default(true)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime? @default(now()) @db.Timestamptz(6)
+  payment       payment[]
+  customer      customer? @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  deal          deal?     @relation(fields: [deal_id], references: [id], onUpdate: NoAction)
+  plan          plan?     @relation(fields: [plan_id], references: [id], onUpdate: NoAction)
+  product       product?  @relation(fields: [product_id], references: [id], onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_subscription_customer")
+  @@index([status], map: "idx_subscription_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model sync_log {
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  person_id           String?           @db.Uuid
+  channel_identity_id String?           @db.Uuid
+  service             String
+  action              String
+  status              String
+  error_message       String?           @default("")
+  synced_at           DateTime?         @default(now()) @db.Timestamptz(6)
+  channel_identity    channel_identity? @relation(fields: [channel_identity_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  person              person?           @relation(fields: [person_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([person_id], map: "idx_sync_log_person")
+  @@index([service], map: "idx_sync_log_service")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tag {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug       String       @unique
+  name       String
+  category   String?      @default("")
+  color      String?      @default("")
+  created_at DateTime?    @default(now()) @db.Timestamptz(6)
+  person_tag person_tag[]
+
+  @@index([slug], map: "idx_tag_slug")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model task_queue {
+  id              String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  task_type       String
+  payload         Json
+  tenant_id       String?
+  assigned_worker String?
+  status          String?   @default("pending")
+  retry_count     Int?      @default(0)
+  max_retries     Int?      @default(3)
+  result          Json?
+  error_message   String?
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+  started_at      DateTime? @db.Timestamptz(6)
+  executed_at     DateTime? @db.Timestamptz(6)
+  completed_at    DateTime? @db.Timestamptz(6)
+  priority        Int?      @default(0)
+
+  @@index([created_at(sort: Desc)], map: "idx_tasks_created")
+  @@index([priority(sort: Desc), created_at], map: "idx_tasks_priority")
+  @@index([status], map: "idx_tasks_status")
+  @@index([tenant_id], map: "idx_tasks_tenant")
+  @@index([task_type], map: "idx_tasks_type")
+  @@index([assigned_worker], map: "idx_tasks_worker")
+}
+
+model tenants {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String    @unique
+  name             String
+  email            String?
+  created_at       DateTime? @default(now()) @db.Timestamptz(6)
+  user_id          String?   @db.Uuid
+  rut              String?   @default("")
+  business_name    String?   @default("")
+  contact_email    String?   @default("")
+  plan             String?   @default("TRIAL")
+  status           String?   @default("trial")
+  trial_expires_at DateTime? @db.Timestamptz(6)
+  services_enabled Json?     @default("{\"bot\": true, \"crm\": true, \"erp\": true, \"workflows\": true}")
+  clerk_user_id    String?
+  clerk_email      String?
+  clerk_deleted    Boolean?  @default(false)
+  created_via      String?   @default("supabase_auth")
+
+  @@index([user_id], map: "idx_tenants_user_id")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model vault_secrets {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String
+  key        String
+  value      String
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  created_by String?   @default(dbgenerated("CURRENT_USER"))
+
+  @@unique([tenant_id, key], map: "vault_secrets_unique_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model vertical {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug        String    @unique
+  name        String
+  description String?   @default("")
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  intent      intent[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model workers_registry {
+  id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  worker_name    String    @unique
+  capability     String[]
+  description    String?
+  endpoint       String?
+  enabled        Boolean?  @default(true)
+  heartbeat_at   DateTime? @db.Timestamptz(6)
+  last_job_at    DateTime? @db.Timestamptz(6)
+  jobs_completed Int?      @default(0)
+  jobs_failed    Int?      @default(0)
+  error_rate     Decimal?  @default(0.00) @db.Decimal(5, 2)
+  created_at     DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([capability], map: "idx_workers_capability", type: Gin)
+  @@index([enabled], map: "idx_workers_enabled")
+  @@index([worker_name], map: "idx_workers_name")
+}
